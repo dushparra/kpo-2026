@@ -1,0 +1,41 @@
+loki.source.file "vyshbuild" {
+  targets = [
+    {"__path__" = "/logs/gateway/app.jsonl", "service" = "gateway"},
+    {"__path__" = "/logs/store/app.jsonl", "service" = "store"},
+    {"__path__" = "/logs/analyze/app.jsonl", "service" = "analyze"},
+  ]
+
+  file_match {
+    enabled     = true
+    sync_period = "2s"
+  }
+
+  forward_to = [loki.process.vyshbuild.receiver]
+}
+
+loki.process "vyshbuild" {
+  stage.json {
+    expressions = {level = "level", timestamp = "time"}
+  }
+
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+  }
+
+  stage.labels {
+    values = {level = ""}
+  }
+
+  stage.label_drop {
+    values = ["filename"]
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

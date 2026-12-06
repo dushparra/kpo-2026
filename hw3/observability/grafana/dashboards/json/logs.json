@@ -1,0 +1,149 @@
+{
+  "uid": "vyshbuild-logs",
+  "title": "ВышBuild — запросы и логи",
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "10s",
+  "time": {"from": "now-1h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Сервис",
+        "type": "custom",
+        "query": "gateway,store,analyze",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "gateway|store|analyze",
+        "current": {"text": "Все", "value": ["$__all"]}
+      },
+      {
+        "name": "request_id",
+        "label": "ID запроса",
+        "type": "textbox",
+        "query": "",
+        "current": {"text": "", "value": ""}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Запросы в минуту",
+      "description": "Темп HTTP-запросов по сервисам, усреднённый за последние пять минут. Одна сдача может вызвать несколько внутренних запросов.",
+      "datasource": {"type": "loki", "uid": "vyshbuild-loki"},
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "queryType": "range",
+          "legendFormat": "{{service}}",
+          "expr": "sum by (service) (rate({service=~\"${service:regex}\"} | json msg=\"msg\" | msg=\"http request\" [5m])) * 60"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 1,
+          "color": {"mode": "palette-classic-by-name"},
+          "custom": {"lineWidth": 2, "fillOpacity": 24, "gradientMode": "opacity"}
+        },
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "gateway"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}]},
+          {"matcher": {"id": "byName", "options": "store"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]},
+          {"matcher": {"id": "byName", "options": "analyze"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}
+        ]
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Ответы 5xx за 5 минут",
+      "description": "Количество ошибок HTTP 500–599 у каждого сервиса за пять минут до выбранной точки.",
+      "datasource": {"type": "loki", "uid": "vyshbuild-loki"},
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "queryType": "range",
+          "legendFormat": "{{service}}",
+          "expr": "sum by (service) (count_over_time({service=~\"${service:regex}\"} | json msg=\"msg\", status=\"status\" | msg=\"http request\" | status >= 500 | __error__=\"\" [5m])) or on (service) (sum by (service) (count_over_time({service=~\"${service:regex}\"} | json msg=\"msg\" | msg=\"http request\" [5m])) * 0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "color": {"mode": "palette-classic-by-name"},
+          "custom": {"lineInterpolation": "stepAfter", "lineWidth": 2, "fillOpacity": 24, "gradientMode": "opacity"}
+        },
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "gateway"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}]},
+          {"matcher": {"id": "byName", "options": "store"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]},
+          {"matcher": {"id": "byName", "options": "analyze"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}
+        ]
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Время ответа p95",
+      "description": "Время, в которое уложились 95% запросов каждого сервиса за последние пять минут.",
+      "datasource": {"type": "loki", "uid": "vyshbuild-loki"},
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "queryType": "range",
+          "legendFormat": "{{service}}",
+          "expr": "quantile_over_time(0.95, {service=~\"${service:regex}\"} | json msg=\"msg\", duration_ms=\"duration_ms\" | msg=\"http request\" | unwrap duration_ms | __error__=\"\" [5m]) by (service)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "decimals": 1,
+          "color": {"mode": "palette-classic-by-name"},
+          "custom": {"lineWidth": 2, "fillOpacity": 24, "gradientMode": "opacity"}
+        },
+        "overrides": [
+          {"matcher": {"id": "byName", "options": "gateway"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "blue"}}]},
+          {"matcher": {"id": "byName", "options": "store"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]},
+          {"matcher": {"id": "byName", "options": "analyze"}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]}
+        ]
+      },
+      "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}
+    },
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "Журнал запросов",
+      "description": "Поле «ID запроса» фильтрует журнал по значению заголовка X-Request-ID.",
+      "datasource": {"type": "loki", "uid": "vyshbuild-loki"},
+      "gridPos": {"x": 0, "y": 9, "w": 24, "h": 21},
+      "targets": [
+        {
+          "refId": "A",
+          "editorMode": "code",
+          "queryType": "range",
+          "direction": "backward",
+          "expr": "{service=~\"${service:regex}\"} | json | request_id =~ `${request_id:regex}.*`"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}
