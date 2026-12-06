@@ -1,0 +1,316 @@
+openapi: 3.0.3
+info:
+  title: ВышBuild
+  version: 1.0.0
+  description: Приём сдач, синхронная эвристическая проверка Go-проектов и отчёты.
+servers:
+  - url: http://localhost:8080
+paths:
+  /submissions:
+    post:
+      operationId: submitHomework
+      summary: Принять файл и дождаться результата проверки
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          description: Повтор запроса с тем же ключом, полями и файлом продолжает исходную сдачу. Для новой попытки используйте новый ключ.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._-]{1,128}$'
+          example: hw3-12345-attempt-1
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [student_id, assignment_id, file]
+              additionalProperties: false
+              properties:
+                student_id:
+                  $ref: '#/components/schemas/StudentID'
+                assignment_id:
+                  $ref: '#/components/schemas/AssignmentID'
+                file:
+                  type: string
+                  format: binary
+                  description: Файл .go или ZIP с Go-модулем. Максимум 8 МиБ.
+      responses:
+        '201':
+          description: Новая сдача зарегистрирована, отчёт сохранён. Отрицательный результат проверки также возвращается в отчёте.
+          headers:
+            Location:
+              description: URL зарегистрированной сдачи
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '200':
+          description: Повтор зарегистрированной сдачи с тем же ключом
+          headers:
+            Location:
+              description: URL зарегистрированной сдачи
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          description: Ключ уже связан с другим студентом, заданием, именем либо содержимым файла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Превышен предел размера файла или запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/UpstreamProblem'
+        '503':
+          $ref: '#/components/responses/UpstreamProblem'
+        '504':
+          $ref: '#/components/responses/UpstreamProblem'
+  /submissions/{submission_id}:
+    get:
+      operationId: getSubmission
+      summary: Получить сдачу и её отчёт
+      parameters:
+        - in: path
+          name: submission_id
+          required: true
+          schema:
+            $ref: '#/components/schemas/SubmissionID'
+      responses:
+        '200':
+          description: Сдача с отчётом или статусом pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/UpstreamProblem'
+        '503':
+          $ref: '#/components/responses/UpstreamProblem'
+        '504':
+          $ref: '#/components/responses/UpstreamProblem'
+  /assignments/{assignment_id}/reports:
+    get:
+      operationId: getAssignmentReports
+      summary: Получить сводку всех сдач по заданию
+      parameters:
+        - in: path
+          name: assignment_id
+          required: true
+          schema:
+            $ref: '#/components/schemas/AssignmentID'
+      responses:
+        '200':
+          description: Сводка, включая сдачи без отчёта. Новые сдачи идут первыми.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentSummary'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '500':
+          $ref: '#/components/responses/Problem'
+        '502':
+          $ref: '#/components/responses/UpstreamProblem'
+        '503':
+          $ref: '#/components/responses/UpstreamProblem'
+        '504':
+          $ref: '#/components/responses/UpstreamProblem'
+  /:
+    get:
+      operationId: viewDashboard
+      summary: Открыть страницу отчётов преподавателя
+      parameters:
+        - in: query
+          name: assignment_id
+          schema:
+            $ref: '#/components/schemas/AssignmentID'
+      responses:
+        '200':
+          description: Форма поиска и сводка для выбранного задания
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/DashboardProblem'
+        '500':
+          $ref: '#/components/responses/DashboardProblem'
+        '502':
+          $ref: '#/components/responses/DashboardProblem'
+        '503':
+          $ref: '#/components/responses/DashboardProblem'
+        '504':
+          $ref: '#/components/responses/DashboardProblem'
+  /healthz:
+    get:
+      operationId: getGatewayHealth
+      summary: Проверить доступность процесса Gateway
+      responses:
+        '200':
+          description: Gateway принимает запросы
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+  /openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: Скачать спецификацию публичного API
+      responses:
+        '200':
+          description: Спецификация OpenAPI 3.0
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+components:
+  responses:
+    Problem:
+      description: Ошибка запроса или внутреннего хранения
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UpstreamProblem:
+      description: Ошибка, недоступность или тайм-аут зависимого сервиса. При зарегистрированной сдаче передаётся её ID.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem:
+      description: Страница с сообщением об ошибке и идентификатором запроса
+      content:
+        text/html:
+          schema:
+            type: string
+  schemas:
+    SubmissionID:
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+      example: 8df9e6ffc31c2386e58c4170d4abda94
+    AssignmentID:
+      type: string
+      pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
+      example: hw3
+    StudentID:
+      type: string
+      pattern: '^[0-9]+$'
+      description: Целый номер от 1 до 18446744073709551615. Передаётся строкой для сохранения точности.
+      example: '12345'
+    Submission:
+      type: object
+      required: [id, student_id, assignment_id, filename, submitted_at, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/SubmissionID'
+        student_id:
+          $ref: '#/components/schemas/StudentID'
+        assignment_id:
+          $ref: '#/components/schemas/AssignmentID'
+        filename:
+          type: string
+          example: homework.zip
+        submitted_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [passed, failed, pending]
+        report:
+          $ref: '#/components/schemas/BuildReport'
+    BuildReport:
+      type: object
+      required: [submission_id, assignment_id, successful, checked_at, checks]
+      properties:
+        submission_id:
+          $ref: '#/components/schemas/SubmissionID'
+        assignment_id:
+          $ref: '#/components/schemas/AssignmentID'
+        successful:
+          type: boolean
+        checked_at:
+          type: string
+          format: date-time
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Check'
+    Check:
+      type: object
+      required: [name, passed, detail]
+      properties:
+        name:
+          type: string
+          enum: [artifact, format, zip, go_module, go_source, entrypoint]
+        passed:
+          type: boolean
+        detail:
+          type: string
+    AssignmentSummary:
+      type: object
+      required: [assignment_id, counts, submissions]
+      properties:
+        assignment_id:
+          $ref: '#/components/schemas/AssignmentID'
+        counts:
+          type: object
+          required: [total, passed, failed, pending]
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            passed:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+            pending:
+              type: integer
+              minimum: 0
+        submissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Submission'
+    Problem:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          example: analyze_unavailable
+        message:
+          type: string
+          example: Analyze временно недоступен
+        request_id:
+          type: string
+          example: DEMO-123
+        submission_id:
+          $ref: '#/components/schemas/SubmissionID'

@@ -1,0 +1,44 @@
+x-healthcheck: &healthcheck
+  test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+  interval: 2s
+  timeout: 2s
+  retries: 10
+
+services:
+  store:
+    build:
+      target: store
+    volumes:
+      - artifacts:/data
+    healthcheck: *healthcheck
+
+  analyze:
+    build:
+      target: analyze
+    environment:
+      STORE_URL: http://store:8080
+    depends_on:
+      - store
+    volumes:
+      - reports:/data
+    healthcheck: *healthcheck
+
+  gateway:
+    build:
+      target: gateway
+    environment:
+      STORE_URL: http://store:8080
+      ANALYZE_URL: http://analyze:8080
+    depends_on:
+      - store
+      - analyze
+    ports:
+      - "127.0.0.1:${VYSHBUILD_PORT:-8080}:8080"
+    volumes:
+      - submissions:/data
+    healthcheck: *healthcheck
+
+volumes:
+  artifacts:
+  reports:
+  submissions:

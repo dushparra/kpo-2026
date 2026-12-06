@@ -1,0 +1,143 @@
+{
+  "info": {
+    "name": "ВышBuild",
+    "description": "Сдача двух файлов, чтение отчёта и сводки. Первый запрос создаёт новый ID задания для каждого запуска.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "base_url", "value": "http://localhost:8080"},
+    {"key": "assignment_id", "value": ""},
+    {"key": "submission_id", "value": ""}
+  ],
+  "item": [
+    {
+      "name": "1. Сдать Go-файл",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/submissions",
+        "header": [{"key": "Idempotency-Key", "value": "{{assignment_id}}-go"}],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {"key": "student_id", "value": "101", "type": "text"},
+            {"key": "assignment_id", "value": "{{assignment_id}}", "type": "text"},
+            {"key": "file", "src": "api/testdata/main.go", "type": "file"}
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const runId = pm.variables.replaceIn('{{$guid}}');",
+              "pm.collectionVariables.set('assignment_id', 'postman-' + runId);",
+              "pm.collectionVariables.unset('submission_id');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Создана сдача с успешным отчётом', function () {",
+              "  pm.response.to.have.status(201);",
+              "  const submission = pm.response.json();",
+              "  pm.expect(submission.assignment_id).to.equal(pm.collectionVariables.get('assignment_id'));",
+              "  pm.expect(submission.status).to.equal('passed');",
+              "  pm.expect(submission.report.successful).to.be.true;",
+              "  pm.expect(pm.response.headers.get('Location')).to.equal('/submissions/' + submission.id);",
+              "  pm.collectionVariables.set('submission_id', submission.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Сдать ZIP с README",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/submissions",
+        "header": [{"key": "Idempotency-Key", "value": "{{assignment_id}}-readme"}],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {"key": "student_id", "value": "102", "type": "text"},
+            {"key": "assignment_id", "value": "{{assignment_id}}", "type": "text"},
+            {"key": "file", "src": "api/testdata/readme-only.zip", "type": "file"}
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Сдача зарегистрирована, проверка отклонена из-за отсутствия Go-модуля', function () {",
+              "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "  const submission = pm.response.json();",
+              "  pm.expect(submission.status).to.equal('failed');",
+              "  pm.expect(submission.report.successful).to.be.false;",
+              "  pm.expect(submission.report.checks).to.deep.include({",
+              "    name: 'go_module', passed: false, detail: 'В архиве нет go.mod с директивой module'",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Получить сохранённый отчёт",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/submissions/{{submission_id}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Доступен отчёт первой сдачи', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const submission = pm.response.json();",
+              "  pm.expect(submission.id).to.equal(pm.collectionVariables.get('submission_id'));",
+              "  pm.expect(submission.report.submission_id).to.equal(submission.id);",
+              "  pm.expect(submission.report.successful).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Получить сводку по заданию",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/assignments/{{assignment_id}}/reports"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('В сводке две сдачи с разными результатами', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const summary = pm.response.json();",
+              "  pm.expect(summary.assignment_id).to.equal(pm.collectionVariables.get('assignment_id'));",
+              "  pm.expect(summary.counts).to.deep.equal({total: 2, passed: 1, failed: 1, pending: 0});",
+              "  pm.expect(summary.submissions.map(function (s) { return s.status; })).to.have.members(['passed', 'failed']);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Отчёты — ВышBuild</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, sans-serif;
+      color: #152c30;
+      background: #f3f7f6;
+      --muted: #4c6265;
+      --line: #cbdad8;
+      --surface: #fff;
+      --accent: #005951;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #103638; color: white; }
+    .top, main { max-width: 72rem; margin: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+    .top { min-height: 4.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { color: inherit; font-weight: 750; font-size: 1.25rem; text-decoration: none; }
+    .top nav a { color: #e0f4ef; }
+    main { padding-top: clamp(1.75rem, 5vw, 4rem); padding-bottom: 4rem; }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.6rem); letter-spacing: -.04em; margin: 0 0 1.5rem; }
+    h2 { font-size: 1.2rem; margin: 0; overflow-wrap: anywhere; }
+    form { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: 0 0 1.8rem; }
+    label { display: grid; gap: .4rem; font-weight: 650; }
+    input, button { min-height: 2.8rem; border-radius: .45rem; font: inherit; }
+    input { min-width: min(16rem, 78vw); border: 1px solid #889e9b; padding: .55rem .75rem; }
+    button { border: 1px solid var(--accent); padding: .55rem 1rem; background: var(--accent); color: white; font-weight: 650; cursor: pointer; }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    :focus-visible { outline: 3px solid #287aa7; outline-offset: 3px; }
+    .counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin: 0 0 1.75rem; }
+    .counts div { padding: .95rem 1.1rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); }
+    dt { color: var(--muted); font-size: .9rem; }
+    dd { margin: .2rem 0 0; font-weight: 750; font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+    .panel { border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); }
+    .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding: 1.05rem 1.25rem; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: 41rem; text-align: left; }
+    th, td { padding: .8rem 1.25rem; border-top: 1px solid var(--line); vertical-align: top; }
+    th { background: #edf4f2; color: #435c5f; font-size: .89rem; }
+    td:first-child, time { font-variant-numeric: tabular-nums; }
+    td:nth-child(2) { overflow-wrap: anywhere; max-width: 18rem; }
+    time { white-space: nowrap; }
+    .status { display: inline-block; border-radius: .3rem; padding: .25rem .45rem; font-size: .84rem; font-weight: 700; }
+    .passed { background: #d9f1e5; color: #175039; }
+    .failed { background: #fce4e1; color: #842c29; }
+    .pending { background: #fff0cd; color: #624709; }
+    details { margin-top: .5rem; font-size: .9rem; }
+    summary { cursor: pointer; color: var(--accent); }
+    details ul { padding-left: 1.25rem; overflow-wrap: anywhere; }
+    details li + li { margin-top: .35rem; }
+    .check-failed { color: #842c29; }
+    .cell-label { display: none; }
+    .empty, .problem { padding: .9rem 1.2rem; }
+    .problem { border: 1px solid #e8aea8; border-radius: .55rem; background: #fff1ef; color: #842c29; }
+    .problem small { display: block; margin-top: .35rem; }
+    @media (max-width: 48rem) {
+      .scroll { overflow: visible; }
+      table, tbody { display: block; min-width: 0; }
+      thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+      tbody tr { display: grid; gap: .65rem; border-top: 1px solid var(--line); padding: .9rem 1.25rem; }
+      td { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr); gap: .4rem; border: 0; padding: 0; }
+      td:nth-child(2) { max-width: none; }
+      .cell-label { display: block; color: var(--muted); font-size: .88rem; }
+      time { white-space: normal; }
+      .status { justify-self: start; }
+      details { grid-column: 2; margin-top: 0; }
+    }
+    @media (max-width: 38rem) {
+      form { display: grid; align-items: stretch; }
+      input { min-width: 0; width: 100%; }
+      button { justify-self: start; }
+      .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .counts div { padding-inline: .75rem; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="top">
+    <a href="/" class="brand">ВышBuild</a>
+    <nav aria-label="Документация"><a href="/openapi.yaml">OpenAPI</a></nav>
+  </div></header>
+  <main>
+    <h1>Отчёты по проверкам</h1>
+    <form method="get" action="/">
+      <label for="assignment">ID задания
+        <input name="assignment_id" id="assignment" value="{{.Assignment}}" placeholder="Например, hw3" required maxlength="64" spellcheck="false">
+      </label>
+      <button type="submit">Показать отчёты</button>
+    </form>
+    {{if .Problem}}<p class="problem" role="alert">{{.Problem}} <small>ID запроса: {{.RequestID}}</small></p>{{end}}
+    {{with .Summary}}
+    <dl class="counts">
+      <div><dt>Всего сдач</dt><dd>{{.Counts.Total}}</dd></div>
+      <div><dt>Прошли проверку</dt><dd>{{.Counts.Passed}}</dd></div>
+      <div><dt>Не прошли</dt><dd>{{.Counts.Failed}}</dd></div>
+      <div><dt>Ожидают отчёта</dt><dd>{{.Counts.Pending}}</dd></div>
+    </dl>
+    <section class="panel" aria-labelledby="assignment-title">
+      <div class="panel-head">
+        <h2 id="assignment-title">Задание {{.AssignmentID}}</h2>
+        <a href="/assignments/{{.AssignmentID}}/reports">Сводка в JSON</a>
+      </div>
+      {{if .Submissions}}
+      <div class="scroll">
+        <table role="table" aria-labelledby="assignment-title">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Студент</th><th role="columnheader" scope="col">Файл</th><th role="columnheader" scope="col">Время сдачи</th><th role="columnheader" scope="col">Результат</th></tr></thead>
+          <tbody role="rowgroup">{{range .Submissions}}
+            <tr role="row">
+              <td role="cell"><span class="cell-label" aria-hidden="true">Студент</span><span>{{.StudentID}}</span></td>
+              <td role="cell"><span class="cell-label" aria-hidden="true">Файл</span><a href="/submissions/{{.ID}}">{{.Filename}}</a></td>
+              <td role="cell"><span class="cell-label" aria-hidden="true">Время сдачи</span><time datetime="{{machineDate .SubmittedAt}}">{{date .SubmittedAt}}</time></td>
+              <td role="cell"><span class="cell-label" aria-hidden="true">Результат</span><span class="status {{.Status}}">{{statusLabel .Status}}</span>
+                {{with .Report}}
+                <details><summary>Детали проверки</summary>
+                  <ul>{{range .Checks}}<li {{if not .Passed}}class="check-failed"{{end}}>{{.Detail}}</li>{{end}}</ul>
+                  <small>Проверено <time datetime="{{machineDate .CheckedAt}}">{{date .CheckedAt}}</time></small>
+                </details>
+                {{end}}
+              </td>
+            </tr>
+          {{end}}</tbody>
+        </table>
+      </div>
+      {{else}}<p class="empty">По этому заданию пока нет сдач.</p>{{end}}
+    </section>
+    {{else}}{{if not .Problem}}
+      <p>Введите ID задания, чтобы посмотреть сдачи и результаты проверок.</p>
+    {{end}}{{end}}
+  </main>
+</body>
+</html>
