@@ -1,0 +1,166 @@
+name: vyshmarket
+
+x-application: &application
+  restart: unless-stopped
+  stop_grace_period: 15s
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  orders-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-market}
+    ports:
+      - "127.0.0.1:${ORDERS_DB_PORT:-15433}:5432"
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U market -d orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  payments-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-market}
+    ports:
+      - "127.0.0.1:${PAYMENTS_DB_PORT:-15434}:5432"
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U market -d payments"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASSWORD:-market}
+    ports:
+      - "127.0.0.1:${BROKER_PORT:-15673}:5672"
+      - "127.0.0.1:${BROKER_UI_PORT:-15674}:15672"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  orders:
+    <<: *application
+    build:
+      context: .
+      target: orders
+    environment:
+      HTTP_ADDR: :8091
+      PGHOST: orders-db
+      PGPORT: '5432'
+      PGDATABASE: orders
+      PGUSER: market
+      PGPASSWORD: ${DB_PASSWORD:-market}
+      BROKER_HOST: rabbitmq
+      BROKER_PORT: '5672'
+      BROKER_PASSWORD: ${BROKER_PASSWORD:-market}
+    ports:
+      - "127.0.0.1:${ORDERS_PORT:-8091}:8091"
+    depends_on:
+      orders-db: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8091/readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  payments:
+    <<: *application
+    build:
+      context: .
+      target: payments
+    environment:
+      HTTP_ADDR: :8092
+      PGHOST: payments-db
+      PGPORT: '5432'
+      PGDATABASE: payments
+      PGUSER: market
+      PGPASSWORD: ${DB_PASSWORD:-market}
+      BROKER_HOST: rabbitmq
+      BROKER_PORT: '5672'
+      BROKER_PASSWORD: ${BROKER_PASSWORD:-market}
+    ports:
+      - "127.0.0.1:${PAYMENTS_PORT:-8092}:8092"
+    depends_on:
+      payments-db: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8092/readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    <<: *application
+    build:
+      context: .
+      target: gateway
+    environment:
+      HTTP_ADDR: :8090
+      ORDERS_URL: http://orders:8091
+      PAYMENTS_URL: http://payments:8092
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8090}:8090"
+    depends_on:
+      orders: {condition: service_healthy}
+      payments: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8090/readyz"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on: [gateway]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_USER: market
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-market-local}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3004}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/datasource.yml:/etc/grafana/provisioning/datasources/market.yml:ro
+      - ./observability/grafana/provider.yml:/etc/grafana/provisioning/dashboards/market.yml:ro
+      - ./observability/grafana/dashboard.json:/var/lib/grafana/dashboards/market.json:ro
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+volumes:
+  orders-data:
+  payments-data:
+  rabbit-data:
+  prometheus-data:
+  grafana-data:

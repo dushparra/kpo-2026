@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f5f0" />
+    <title>ВышМаркет — счета и заказы</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+    <script type="module" src="/assets/app.mjs"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="header">
+        <a class="brand" href="/" aria-label="ВышМаркет, главная"
+          ><span class="brand-mark" aria-hidden="true">вм</span>ВышМаркет</a
+        >
+        <a class="api-link" href="/openapi.yaml"
+          >Описание API <span aria-hidden="true">↗</span></a
+        >
+      </header>
+      <main>
+        <div class="intro">
+          <p class="eyebrow">Личный кабинет</p>
+          <h1>Покупки начинаются здесь.</h1>
+          <p class="subtitle">
+            Пополняйте счёт, создавайте заказы и следите за оплатой.
+          </p>
+        </div>
+        <section class="user-panel" aria-labelledby="user-title">
+          <div>
+            <h2 id="user-title">Ваш пользователь</h2>
+            <p class="muted">Укажите ID, чтобы открыть его счёт и заказы.</p>
+          </div>
+          <form id="user-form" class="user-form">
+            <label for="user-id" class="sr-only">ID пользователя</label>
+            <input
+              id="user-id"
+              name="user"
+              inputmode="numeric"
+              autocomplete="off"
+              required
+              maxlength="20"
+              value="101"
+              aria-label="ID пользователя"
+            />
+            <button type="submit" class="button secondary">
+              Открыть <span aria-hidden="true">→</span>
+            </button>
+          </form>
+        </section>
+        <p
+          id="notice"
+          class="notice"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></p>
+        <div class="workspace">
+          <section class="card wallet" aria-labelledby="wallet-title">
+            <div class="card-heading">
+              <h2 id="wallet-title">Мой счёт</h2>
+              <span class="small-label">RUB</span>
+            </div>
+            <p id="balance" class="balance" aria-live="polite">—</p>
+            <p id="account-state" class="muted">Загружаем счёт…</p>
+            <button id="create-account" class="button" type="button" hidden>
+              Создать счёт
+            </button>
+            <form id="topup-form" class="stack" hidden>
+              <label for="topup-amount">Сумма пополнения, ₽</label>
+              <input
+                id="topup-amount"
+                name="amount"
+                inputmode="decimal"
+                placeholder="1 000,00"
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="button">
+                Пополнить счёт <span aria-hidden="true">＋</span>
+              </button>
+            </form>
+          </section>
+          <section class="card new-order" aria-labelledby="new-order-title">
+            <div class="card-heading">
+              <h2 id="new-order-title">Новый заказ</h2>
+              <span class="step" aria-hidden="true">↗</span>
+            </div>
+            <form id="order-form" class="stack">
+              <label for="order-description">Что заказываем?</label>
+              <input
+                id="order-description"
+                name="description"
+                placeholder="Например, книга по Go"
+                maxlength="2000"
+                required
+              />
+              <label for="order-amount">Стоимость, ₽</label>
+              <input
+                id="order-amount"
+                name="amount"
+                inputmode="decimal"
+                placeholder="500,00"
+                autocomplete="off"
+                required
+              />
+              <div class="order-bottom">
+                <p class="muted">Оплата спишется со счёта автоматически.</p>
+                <button type="submit" class="button">
+                  Создать заказ <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+        <section class="orders-section" aria-labelledby="orders-title">
+          <div class="orders-heading">
+            <div>
+              <h2 id="orders-title">
+                Ваши заказы <span id="order-count" class="count">0</span>
+              </h2>
+              <p class="muted">
+                Статусы обновляются автоматически каждые 3 секунды.
+              </p>
+            </div>
+            <button id="refresh" type="button" class="button secondary">
+              Обновить <span aria-hidden="true">↻</span>
+            </button>
+          </div>
+          <p
+            id="sync-state"
+            class="sync-state"
+            role="status"
+            aria-live="polite"
+          ></p>
+          <div id="orders" class="orders" aria-live="polite">
+            <div class="empty">Загружаем заказы…</div>
+          </div>
+        </section>
+        <noscript
+          ><p class="notice">
+            Включите JavaScript, чтобы пользоваться счётом и заказами.
+          </p></noscript
+        >
+      </main>
+      <footer><span>ВышМаркет</span><span>Счёт → заказ → оплата</span></footer>
+    </div>
+  </body>
+</html>
