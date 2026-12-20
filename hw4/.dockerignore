@@ -1,0 +1,5 @@
+.git
+*.pdf
+*.md
+.DS_Store
+coverage*

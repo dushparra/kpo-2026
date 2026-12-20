@@ -1,0 +1,237 @@
+openapi: 3.0.3
+info:
+  title: ВышМаркет
+  version: 1.0.0
+  description: Счета и заказы. Все суммы передаются целым количеством копеек.
+servers:
+  - url: http://localhost:8090
+paths:
+  /accounts:
+    post:
+      operationId: createAccount
+      summary: Создать счёт текущего пользователя
+      parameters:
+        - $ref: '#/components/parameters/User'
+      responses:
+        '201':
+          description: Создан новый счёт
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '200':
+          description: Счёт уже существует
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /accounts/balance:
+    get:
+      operationId: getBalance
+      summary: Посмотреть баланс своего счёта
+      parameters:
+        - $ref: '#/components/parameters/User'
+      responses:
+        '200':
+          description: Текущий баланс
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /accounts/topups:
+    post:
+      operationId: deposit
+      summary: Пополнить свой счёт
+      description: Повтор ключа с прежней суммой возвращает сохранённый баланс после исходной операции.
+      parameters:
+        - $ref: '#/components/parameters/User'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties:
+                amount: {$ref: '#/components/schemas/Amount'}
+      responses:
+        '200':
+          description: Пополнение выполнено или возвращён результат повтора
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Создать заказ и поставить оплату в очередь
+      description: Заказ возвращается до завершения оплаты. Итог доступен через GET /orders/{id}.
+      parameters:
+        - $ref: '#/components/parameters/User'
+        - $ref: '#/components/parameters/Key'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount, description]
+              properties:
+                amount: {$ref: '#/components/schemas/Amount'}
+                description: {type: string, minLength: 1, maxLength: 2000, description: После удаления пробелов по краям от 1 до 2000 байт UTF-8}
+      responses:
+        '201':
+          description: Создан заказ NEW. Location содержит адрес заказа.
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '200':
+          description: Найден заказ по прежнему ключу
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    get:
+      operationId: listOrders
+      summary: Посмотреть свои заказы
+      parameters:
+        - $ref: '#/components/parameters/User'
+      responses:
+        '200':
+          description: Список по времени создания и ID. Для пользователя без заказов пустой массив.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Order'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Посмотреть статус своего заказа
+      parameters:
+        - $ref: '#/components/parameters/User'
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9_-]{26}$'}
+      responses:
+        '200':
+          description: Состояние заказа
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /healthz:
+    get:
+      operationId: health
+      summary: Проверить работу HTTP-сервера
+      responses:
+        '200': {description: Процесс принимает запросы}
+  /readyz:
+    get:
+      operationId: ready
+      summary: Проверить готовность синхронного API
+      responses:
+        '200': {description: Сервисы и базы доступны. Асинхронный backlog проверяется через метрики.}
+        '503': {description: Зависимость недоступна}
+  /metrics:
+    get:
+      operationId: metrics
+      summary: Метрики Prometheus
+      responses:
+        '200': {description: Метрики HTTP и процесса. На портах бизнес-сервисов также метрики Inbox/Outbox и платежей.}
+  /openapi.yaml:
+    get:
+      operationId: specification
+      summary: Скачать спецификацию
+      responses:
+        '200': {description: OpenAPI YAML}
+components:
+  parameters:
+    User:
+      name: X-User-ID
+      in: header
+      required: true
+      description: Положительный uint64. В ответах представлен строкой. user_id задаёт доверенная внешняя инфраструктура.
+      schema: {type: string, pattern: '^[0-9]+$', example: '101'}
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Уникальный ключ операции в рамках пользователя и типа операции. Повторять с теми же данными.
+      schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$'}
+  schemas:
+    Amount:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9000000000000000
+      example: 15000
+    Account:
+      type: object
+      required: [user_id, balance]
+      properties:
+        user_id: {type: string}
+        balance: {type: integer, format: int64, minimum: 0, maximum: 9000000000000000}
+    Order:
+      type: object
+      required: [id, user_id, amount, description, status, created_at]
+      properties:
+        id: {type: string}
+        user_id: {type: string}
+        amount: {$ref: '#/components/schemas/Amount'}
+        description: {type: string}
+        status: {type: string, enum: [NEW, FINISHED, CANCELLED]}
+        reason: {type: string, enum: [account_not_found, insufficient_funds]}
+        created_at: {type: string, format: date-time}
+    Problem:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        request_id: {type: string}
+  responses:
+    Invalid:
+      description: Некорректный заголовок или тело JSON
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: Счёт или принадлежащий пользователю заказ не найден
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: Ключ операции использован с другими данными
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    TooLarge:
+      description: Тело запроса превышает 16 КиБ
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unavailable:
+      description: Сервис временно недоступен
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Problem'}
